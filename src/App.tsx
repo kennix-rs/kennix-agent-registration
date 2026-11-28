@@ -30,7 +30,7 @@ export default function App() {
   // After the email is verified, the form gets the whole page: logo on top, no side panel.
   if (step !== 'email') return <div className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
     <header className="mx-auto mb-8 flex w-full max-w-4xl justify-center border-b border-slate-200 pb-6">
-      <img src="/kennix-logo.png" alt="KENNIX Real Estate" className="h-20 w-auto sm:h-28"/>
+      <img src="/kennix-logo.png" alt="KENNIX Real Estate" className="h-14 w-auto sm:h-20"/>
     </header>
     <main className="mx-auto w-full max-w-4xl">
       {steps}
@@ -51,7 +51,7 @@ export default function App() {
   return <div className="min-h-screen lg:grid lg:grid-cols-[.85fr_1.15fr]">
     <aside className="relative hidden overflow-hidden bg-[#10243e] p-12 text-white lg:flex lg:flex-col lg:justify-between">
       <div className="absolute -right-36 top-24 h-96 w-96 rounded-full bg-teal-500/10 blur-3xl"/>
-      <div className="relative flex items-center gap-3"><span className="brand-mark">K</span><div><strong className="block tracking-[.2em]">KENNIX</strong><span className="text-xs text-slate-400">Real Estate</span></div></div>
+      <div className="relative flex items-center gap-3"><span className="brand-mark"><img src="/kennix-mark.png" alt=""/></span><div><strong className="block tracking-[.2em]">KENNIX</strong><span className="text-xs text-slate-400">Real Estate</span></div></div>
       <div className="relative max-w-md">
         <p className="text-xs font-bold uppercase tracking-[.18em] text-teal-300">Agent network</p>
         <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight">Bring us land.<br/><span className="text-teal-300">We bring the buyers.</span></h1>
@@ -66,7 +66,7 @@ export default function App() {
     </aside>
 
     <main className="flex min-h-screen flex-col items-center px-4 py-6 sm:px-8 sm:py-10">
-      <div className="mb-6 flex w-full max-w-2xl justify-center lg:hidden"><img src="/kennix-logo.png" alt="KENNIX Real Estate" className="h-14 w-auto"/></div>
+      <div className="mb-6 flex w-full max-w-2xl justify-center lg:hidden"><img src="/kennix-logo.png" alt="KENNIX Real Estate" className="h-11 w-auto"/></div>
       <div className="w-full max-w-2xl">
         {steps}
         <div className="card p-5 sm:p-8">
