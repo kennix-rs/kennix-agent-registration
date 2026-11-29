@@ -1,6 +1,7 @@
 import { ArrowRight, MailCheck, RotateCcw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { RegistrationError, registrationService, type OtpChallenge, type Session } from '../services/registrationService'
+import { RegistrationError, type OtpChallenge, type Session } from '../services/registrationService'
+import { registrationService } from '../services/service'
 import { Alert, Button, Field } from './ui'
 
 const message = (error: unknown) => (error instanceof RegistrationError ? error.message : 'Something went wrong. Try again.')

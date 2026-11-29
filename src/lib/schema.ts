@@ -43,7 +43,8 @@ export const agentSchema = z.object({
   brokeragePercent: required('Brokerage %')
     .refine(value => /^\d{1,2}(\.\d{1,2})?$/.test(value), 'Enter a percentage like 1 or 1.5')
     .refine(value => Number(value) > 0 && Number(value) <= 10, 'Brokerage must be more than 0% and at most 10%'),
-  kennixManager: z.union([z.literal(''), z.enum(KENNIX_MANAGERS)]),
+  /** A manager from the service's list (a name in the preview, an account id on the backend), or none. */
+  kennixManager: z.string().max(64),
   /** Honeypot: hidden from people, filled in by bots. */
   website: z.string().max(0),
 })

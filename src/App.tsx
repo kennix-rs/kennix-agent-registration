@@ -4,7 +4,8 @@ import { AgentFormStep } from './components/AgentFormStep'
 import { EmailStep } from './components/EmailStep'
 import { Alert, Button } from './components/ui'
 import { cn } from './lib/utils'
-import { registrationService, type RegisteredAgent, type Session } from './services/registrationService'
+import { type RegisteredAgent, type Session } from './services/registrationService'
+import { registrationService } from './services/service'
 
 type Step = 'email' | 'details' | 'done'
 
