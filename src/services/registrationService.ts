@@ -7,7 +7,7 @@
  * a new one can be sent after 30 seconds, at most 3 codes per email in 15 minutes, and 5 wrong
  * tries void a code. A verified email stays signed in for 30 minutes, long enough to fill the form.
  */
-import { agentSchema, emailSchema, normaliseMobile, type AgentForm, type LandType } from '../lib/schema'
+import { agentSchema, emailSchema, KENNIX_MANAGERS, normaliseMobile, type AgentForm, type LandType } from '../lib/schema'
 
 export const OTP_TTL_MS = 10 * 60_000
 export const RESEND_AFTER_MS = 30_000
@@ -17,7 +17,7 @@ export const MAX_TRIES = 5
 export const SESSION_TTL_MS = 30 * 60_000
 
 const OTP_KEY = 'kennix.agent-registration.otp.v1'
-const SESSION_KEY = 'kennix.agent-registration.session.v1'
+export const SESSION_KEY = 'kennix.agent-registration.session.v1'
 const AGENTS_KEY = 'kennix.agent-registration.agents.v1'
 
 export class RegistrationError extends Error {
@@ -28,8 +28,20 @@ export class RegistrationError extends Error {
   }
 }
 
+export interface ManagerOption { id: string; name: string }
+
+/** What the form needs from either the browser preview or the KENNIX backend. */
+export interface RegistrationService {
+  requestOtp(email: string): Promise<OtpChallenge>
+  verifyOtp(email: string, code: string): Promise<Session>
+  currentSession(): Session | null
+  signOut(): void
+  managers(): Promise<ManagerOption[]>
+  submit(form: AgentForm): Promise<RegisteredAgent>
+}
+
 export interface OtpChallenge { email: string; expiresAt: number; resendAt: number; previewCode?: string }
-export interface Session { email: string; verifiedAt: number; expiresAt: number }
+export interface Session { email: string; verifiedAt: number; expiresAt: number; token?: string }
 
 export interface RegisteredAgent {
   id: string
@@ -67,7 +79,7 @@ function randomCode() {
   return String(value[0] % 1_000_000).padStart(6, '0')
 }
 
-export class LocalRegistrationService {
+export class LocalRegistrationService implements RegistrationService {
   private readonly clock: () => number
   constructor(clock: () => number = () => Date.now()) {
     this.clock = clock
@@ -120,6 +132,8 @@ export class LocalRegistrationService {
 
   signOut() { sessionStorage.removeItem(SESSION_KEY) }
 
+  async managers(): Promise<ManagerOption[]> { return KENNIX_MANAGERS.map(name => ({ id: name, name })) }
+
   listAgents(): RegisteredAgent[] { return read<RegisteredAgent[]>(localStorage, AGENTS_KEY, []) }
 
   async submit(form: AgentForm): Promise<RegisteredAgent> {
@@ -129,6 +143,7 @@ export class LocalRegistrationService {
     if (!parsed.success) throw new RegistrationError(parsed.error.issues[0]?.message ?? 'Check the form', 'invalid')
     const data = parsed.data
     if (data.website) throw new RegistrationError('Could not submit the form', 'rejected')
+    if (data.kennixManager && !(KENNIX_MANAGERS as readonly string[]).includes(data.kennixManager)) throw new RegistrationError('Choose a KENNIX manager from the list', 'invalid')
     const agents = this.listAgents()
     const mobile = normaliseMobile(data.mobile)!
     if (agents.some(agent => agent.email === session.email)) throw new RegistrationError('An agent is already registered with this email', 'duplicate_email')
@@ -149,4 +164,3 @@ export class LocalRegistrationService {
   }
 }
 
-export const registrationService = new LocalRegistrationService()

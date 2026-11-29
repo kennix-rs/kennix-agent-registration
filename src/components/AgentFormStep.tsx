@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus, Send, X } from 'lucide-react'
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useForm } from 'react-hook-form'
-import { agentSchema, emptyAgentForm, KENNIX_MANAGERS, LAND_TYPES, STATES, type AgentForm } from '../lib/schema'
-import { RegistrationError, registrationService, type RegisteredAgent, type Session } from '../services/registrationService'
+import { agentSchema, emptyAgentForm, LAND_TYPES, STATES, type AgentForm } from '../lib/schema'
+import { RegistrationError, type ManagerOption, type RegisteredAgent, type Session } from '../services/registrationService'
+import { registrationService } from '../services/service'
 import { Alert, Button, Field } from './ui'
 
 export function AgentFormStep({ session, onDone, onExpired }: { session: Session; onDone: (agent: RegisteredAgent) => void; onExpired: () => void }) {
@@ -12,6 +13,8 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
   })
   const [area, setArea] = useState('')
   const [error, setError] = useState('')
+  const [managers, setManagers] = useState<ManagerOption[]>([])
+  useEffect(() => { let live = true; void registrationService.managers().then(list => { if (live) setManagers(list) }); return () => { live = false } }, [])
   const otherAreas = watch('otherAreas')
 
   const addArea = () => {
@@ -76,7 +79,7 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Brokerage %" required error={err('brokeragePercent')} hint="Your usual commission, e.g. 1 or 1.5" htmlFor="brokeragePercent"><input id="brokeragePercent" inputMode="decimal" aria-invalid={invalid('brokeragePercent')} {...register('brokeragePercent')}/></Field>
-        <Field label="KENNIX manager name" hint="The KENNIX person you work with, if any" htmlFor="kennixManager"><select id="kennixManager" {...register('kennixManager')}><option value="">Not sure / none yet</option>{KENNIX_MANAGERS.map(name => <option key={name}>{name}</option>)}</select></Field>
+        <Field label="KENNIX manager name" hint="The KENNIX person you work with, if any" htmlFor="kennixManager"><select id="kennixManager" {...register('kennixManager')}><option value="">Not sure / none yet</option>{managers.map(manager => <option key={manager.id} value={manager.id}>{manager.name}</option>)}</select></Field>
       </div>
     </fieldset>
 
