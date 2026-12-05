@@ -2,7 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus, Send, X } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useForm } from 'react-hook-form'
+import { citiesOf } from '../lib/indiaPlaces'
 import { agentSchema, emptyAgentForm, LAND_TYPES, STATES, type AgentForm } from '../lib/schema'
+
+const OTHER_CITY = '__other__'
 import { RegistrationError, type ManagerOption, type RegisteredAgent, type Session } from '../services/registrationService'
 import { registrationService } from '../services/service'
 import { Alert, Button, Field } from './ui'
@@ -16,6 +19,11 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
   const [managers, setManagers] = useState<ManagerOption[]>([])
   useEffect(() => { let live = true; void registrationService.managers().then(list => { if (live) setManagers(list) }); return () => { live = false } }, [])
   const otherAreas = watch('otherAreas')
+  // State → City picker (CRM corrections, item 6): a listed city, or Other to type one.
+  const state = watch('state')
+  const city = watch('city')
+  const [cityOther, setCityOther] = useState(false)
+  const showCityInput = cityOther || (city !== '' && !citiesOf(state).includes(city))
 
   const addArea = () => {
     const value = area.trim()
@@ -60,8 +68,8 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
       <Field label="Address" required error={err('address')} htmlFor="address"><textarea id="address" autoComplete="street-address" aria-invalid={invalid('address')} {...register('address')}/></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Location" required error={err('location')} hint="Locality, e.g. Aerocity" htmlFor="location"><input id="location" aria-invalid={invalid('location')} {...register('location')}/></Field>
-        <Field label="City" required error={err('city')} htmlFor="city"><input id="city" autoComplete="address-level2" aria-invalid={invalid('city')} {...register('city')}/></Field>
-        <Field label="State" required error={err('state')} htmlFor="state"><select id="state" aria-invalid={invalid('state')} {...register('state')}><option value="">Choose state…</option>{STATES.map(state => <option key={state}>{state}</option>)}</select></Field>
+        <Field label="State" required error={err('state')} htmlFor="state"><select id="state" aria-invalid={invalid('state')} {...register('state', { onChange: () => { setCityOther(false); setValue('city', '', { shouldValidate: submitCount > 0 }) } })}><option value="">Choose state…</option>{STATES.map(state => <option key={state}>{state}</option>)}</select></Field>
+        <Field label="City" required error={err('city')} htmlFor="city"><select id="city" aria-invalid={invalid('city')} disabled={!state} value={showCityInput ? OTHER_CITY : city} onChange={event => { const other = event.target.value === OTHER_CITY; setCityOther(other); setValue('city', other ? '' : event.target.value, { shouldValidate: true, shouldTouch: true }) }}><option value="">{state ? 'Choose city…' : 'Choose the state first'}</option>{citiesOf(state).map(item => <option key={item}>{item}</option>)}<option value={OTHER_CITY}>Other (type the city)</option></select>{showCityInput && <input aria-label="City, typed" autoComplete="address-level2" className="mt-2" value={city} onChange={event => setValue('city', event.target.value, { shouldValidate: true, shouldTouch: true })} placeholder="Type the city"/>}</Field>
         <Field label="Pincode" required error={err('pincode')} htmlFor="pincode"><input id="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} aria-invalid={invalid('pincode')} {...register('pincode')}/></Field>
       </div>
     </fieldset>
