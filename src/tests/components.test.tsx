@@ -20,7 +20,7 @@ describe('agent registration', () => {
 
     expect(await screen.findByRole('heading', { name: 'Your details' })).toBeInTheDocument()
     // The details page is the form alone: logo on top, guidelines below the form, no side panel.
-    expect(screen.getByRole('img', { name: 'KENNIX Real Estate' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'KENNIX' })).toBeInTheDocument()
     expect(screen.queryByText(/Bring us land/)).not.toBeInTheDocument()
     const guidelines = screen.getByRole('region', { name: 'Guidelines:' })
     expect(guidelines).toHaveTextContent(/registers the property details first/)
