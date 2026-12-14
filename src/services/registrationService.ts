@@ -7,6 +7,7 @@
  * a new one can be sent after 30 seconds, at most 3 codes per email in 15 minutes, and 5 wrong
  * tries void a code. A verified email stays signed in for 30 minutes, long enough to fill the form.
  */
+import { lookupPincodeDirect, searchPlacesDirect, type Place } from '../lib/pincodes'
 import { agentSchema, emailSchema, KENNIX_MANAGERS, normaliseMobile, type AgentForm, type LandType } from '../lib/schema'
 
 export const OTP_TTL_MS = 10 * 60_000
@@ -38,6 +39,10 @@ export interface RegistrationService {
   signOut(): void
   managers(): Promise<ManagerOption[]>
   submit(form: AgentForm): Promise<RegisteredAgent>
+  /** The localities, district and state of a pincode (India Post). */
+  lookupPincode(pincode: string): Promise<Place[]>
+  /** Places matching a location name, with their pincodes. */
+  searchPlaces(query: string): Promise<Place[]>
 }
 
 export interface OtpChallenge { email: string; expiresAt: number; resendAt: number; previewCode?: string }
@@ -133,6 +138,9 @@ export class LocalRegistrationService implements RegistrationService {
   signOut() { sessionStorage.removeItem(SESSION_KEY) }
 
   async managers(): Promise<ManagerOption[]> { return KENNIX_MANAGERS.map(name => ({ id: name, name })) }
+  // The preview has no backend, so it asks India Post's public directory directly.
+  lookupPincode(pincode: string): Promise<Place[]> { return lookupPincodeDirect(pincode) }
+  searchPlaces(query: string): Promise<Place[]> { return searchPlacesDirect(query) }
 
   listAgents(): RegisteredAgent[] { return read<RegisteredAgent[]>(localStorage, AGENTS_KEY, []) }
 

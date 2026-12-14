@@ -24,6 +24,8 @@ beforeEach(() => {
     'POST /code/': reply(201, { email: 'aman@northfield.example.com', expiresIn: 600, resendAfter: 30, previewCode: '123456' }),
     'POST /verify/': reply(200, { email: 'aman@northfield.example.com', verificationToken: 'signed-token', expiresIn: 1800 }),
     'GET /options/': reply(200, { managers: [{ id: MANAGER, name: 'Neha Sharma' }], landTypes: [] }),
+    'POST /pincode/': reply(200, [{ name: 'Madhapur', district: 'Hyderabad', state: 'Telangana', pincode: '500081' }]),
+    'POST /places/': reply(200, []),
     'POST /': reply(201, { id: 'AG-1009', agentName: 'Aman Khurana', email: 'aman@northfield.example.com' }),
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
@@ -99,5 +101,19 @@ describe('agent form on the backend', () => {
     const offline = new ApiRegistrationService()
     expect(await offline.managers()).toEqual([])
     await expect(offline.requestOtp('a@b.example.com')).rejects.toMatchObject({ code: 'network' })
+  })
+
+  it('looks pincodes and places up through the backend with the verification token', async () => {
+    const service = new ApiRegistrationService()
+    await expect(service.lookupPincode('500081')).rejects.toMatchObject({ code: 'session_expired' })
+    await verified(service)
+    expect(await service.lookupPincode('500081')).toEqual([{ name: 'Madhapur', district: 'Hyderabad', state: 'Telangana', pincode: '500081' }])
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { verificationToken: 'signed-token', pincode: '500081' } })
+    await service.searchPlaces(' Madhapur ')
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { verificationToken: 'signed-token', q: 'Madhapur' } })
+    const before = calls.length
+    expect(await service.lookupPincode('5000')).toEqual([])
+    expect(await service.searchPlaces('Ma')).toEqual([])
+    expect(calls.length).toBe(before) // too short to ask
   })
 })
