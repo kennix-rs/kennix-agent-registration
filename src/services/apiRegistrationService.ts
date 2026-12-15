@@ -4,6 +4,7 @@
  * staging it can also return the code (`previewCode`) so the form can be tried without a mailbox.
  * The verification token proves the email for 30 minutes and is kept for this tab only.
  */
+import type { Place } from '../lib/pincodes'
 import { agentSchema, emailSchema, normaliseMobile, type AgentForm } from '../lib/schema'
 import {
   RegistrationError, SESSION_KEY,
@@ -65,6 +66,23 @@ export class ApiRegistrationService implements RegistrationService {
       .then(options => options.managers)
       .catch(() => { this.managerList = null; return [] })
     return this.managerList
+  }
+
+  // India Post through the backend, which only answers an agent with a verified email.
+  async lookupPincode(pincode: string): Promise<Place[]> {
+    if (!/^\d{6}$/.test(pincode)) return []
+    return call<Place[]>('POST', '/pincode/', { verificationToken: this.token(), pincode })
+  }
+
+  async searchPlaces(query: string): Promise<Place[]> {
+    if (query.trim().length < 3) return []
+    return call<Place[]>('POST', '/places/', { verificationToken: this.token(), q: query.trim() })
+  }
+
+  private token() {
+    const token = this.currentSession()?.token
+    if (!token) throw new RegistrationError('Your verification has expired. Verify your email again.', 'session_expired')
+    return token
   }
 
   async submit(form: AgentForm): Promise<RegisteredAgent> {

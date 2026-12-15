@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus, Send, X } from 'lucide-react'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { citiesOf } from '../lib/indiaPlaces'
+import { matchRank, placeName, stateName, type Place } from '../lib/pincodes'
 import { agentSchema, emptyAgentForm, LAND_TYPES, STATES, type AgentForm } from '../lib/schema'
 
 const OTHER_CITY = '__other__'
@@ -11,7 +12,7 @@ import { registrationService } from '../services/service'
 import { Alert, Button, Field } from './ui'
 
 export function AgentFormStep({ session, onDone, onExpired }: { session: Session; onDone: (agent: RegisteredAgent) => void; onExpired: () => void }) {
-  const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting, submitCount } } = useForm<AgentForm>({
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting, submitCount } } = useForm<AgentForm>({
     resolver: zodResolver(agentSchema), defaultValues: emptyAgentForm, mode: 'onTouched',
   })
   const [area, setArea] = useState('')
@@ -24,6 +25,70 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
   const city = watch('city')
   const [cityOther, setCityOther] = useState(false)
   const showCityInput = cityOther || (city !== '' && !citiesOf(state).includes(city))
+
+  // Pincode ↔ location look-up (India Post), as in the KENNIX portals: a 6-digit pincode fills the
+  // state, city and location and offers its other localities; typing a location offers matching
+  // places with their pincodes. Everything stays editable, and a failed look-up keeps what was typed.
+  const [localities, setLocalities] = useState<Place[]>([])
+  const [suggestions, setSuggestions] = useState<Place[]>([])
+  const [pincodeNote, setPincodeNote] = useState('')
+  const [typed, setTyped] = useState('')
+  const filledLocation = useRef<string | null>(null) // the location the last pincode filled in, never one typed
+  const pincodeTicket = useRef(0)
+  const searchTicket = useRef(0)
+  const filled = { shouldValidate: true, shouldTouch: true }
+  const fillPlace = (place: Place, location?: string) => {
+    const placeState = stateName(place.state, STATES)
+    if ((STATES as readonly string[]).includes(placeState)) {
+      // The listed city when India Post's district is one, else the district, typed in as Other.
+      const placeCity = citiesOf(placeState).find(item => item.toLowerCase() === place.district.toLowerCase()) ?? place.district
+      setValue('state', placeState as AgentForm['state'], filled)
+      setCityOther(!citiesOf(placeState).includes(placeCity))
+      setValue('city', placeCity, filled)
+    }
+    setValue('pincode', place.pincode, filled)
+    if (location !== undefined) { filledLocation.current = location; setValue('location', location, filled) }
+  }
+  const changePincode = (raw: string) => {
+    const pincode = raw.replace(/\D/g, '').slice(0, 6)
+    if (pincode !== raw) setValue('pincode', pincode)
+    setLocalities([])
+    setPincodeNote('')
+    if (pincode.length !== 6) return
+    const ticket = ++pincodeTicket.current
+    setPincodeNote('Looking up the pincode…')
+    registrationService.lookupPincode(pincode).then(places => {
+      if (ticket !== pincodeTicket.current) return
+      if (!places.length) { setPincodeNote(`No post office found for ${pincode}; check the pincode.`); return }
+      const current = getValues('location')
+      const keep = current.trim() !== '' && current !== filledLocation.current
+      fillPlace(places[0], keep ? undefined : placeName(places[0].name))
+      setLocalities(places)
+      setPincodeNote('')
+    }).catch(() => { if (ticket === pincodeTicket.current) setPincodeNote("Pincode look-up isn't available right now; type the details instead.") })
+  }
+  useEffect(() => {
+    const query = typed.trim()
+    if (query.length < 3) { setSuggestions([]); return undefined }
+    const ticket = ++searchTicket.current
+    const timer = window.setTimeout(() => {
+      registrationService.searchPlaces(query).then(places => {
+        if (ticket !== searchTicket.current) return
+        // Best name match first; among equal matches, places in the chosen state first.
+        const outside = (place: Place) => (stateName(place.state, STATES) === state ? 0 : 1)
+        setSuggestions([...places].sort((a, b) => matchRank(a.name, query) - matchRank(b.name, query) || outside(a) - outside(b)).slice(0, 8))
+      }).catch(() => { if (ticket === searchTicket.current) setSuggestions([]) })
+    }, 450)
+    return () => window.clearTimeout(timer)
+  }, [typed, state])
+  const choose = (place: Place) => {
+    fillPlace(place, placeName(place.name))
+    setSuggestions([])
+    setTyped('')
+    setLocalities([])
+    setPincodeNote('')
+  }
+  const location = watch('location')
 
   const addArea = () => {
     const value = area.trim()
@@ -67,10 +132,26 @@ export function AgentFormStep({ session, onDone, onExpired }: { session: Session
       <legend className="section-label mb-3">Address</legend>
       <Field label="Address" required error={err('address')} htmlFor="address"><textarea id="address" autoComplete="street-address" aria-invalid={invalid('address')} {...register('address')}/></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Location" required error={err('location')} hint="Locality, e.g. Aerocity" htmlFor="location"><input id="location" aria-invalid={invalid('location')} {...register('location')}/></Field>
+        <Field label="Location" required error={err('location')} hint="Locality, e.g. Aerocity; pick a match to fill the pincode" htmlFor="location">
+          <div className="relative">
+            <input id="location" autoComplete="off" aria-autocomplete="list" aria-invalid={invalid('location')} {...register('location', {
+              onChange: event => { filledLocation.current = null; setTyped(event.target.value) },
+              onBlur: () => { window.setTimeout(() => setSuggestions([]), 200) },
+            })}/>
+            {suggestions.length > 0 && <div role="listbox" aria-label="Matching places" className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+              {suggestions.map(place => <button type="button" role="option" aria-selected={false} key={`${place.name}-${place.pincode}`} onMouseDown={event => event.preventDefault()} onClick={() => choose(place)} className="block w-full rounded-lg px-3 py-2 text-left text-[13px] hover:bg-slate-50"><strong className="text-slate-900">{place.name}</strong> <span className="text-slate-500">· {place.district}, {stateName(place.state, STATES)} · {place.pincode}</span></button>)}
+            </div>}
+          </div>
+        </Field>
         <Field label="State" required error={err('state')} htmlFor="state"><select id="state" aria-invalid={invalid('state')} {...register('state', { onChange: () => { setCityOther(false); setValue('city', '', { shouldValidate: submitCount > 0 }) } })}><option value="">Choose state…</option>{STATES.map(state => <option key={state}>{state}</option>)}</select></Field>
         <Field label="City" required error={err('city')} htmlFor="city"><select id="city" aria-invalid={invalid('city')} disabled={!state} value={showCityInput ? OTHER_CITY : city} onChange={event => { const other = event.target.value === OTHER_CITY; setCityOther(other); setValue('city', other ? '' : event.target.value, { shouldValidate: true, shouldTouch: true }) }}><option value="">{state ? 'Choose city…' : 'Choose the state first'}</option>{citiesOf(state).map(item => <option key={item}>{item}</option>)}<option value={OTHER_CITY}>Other (type the city)</option></select>{showCityInput && <input aria-label="City, typed" autoComplete="address-level2" className="mt-2" value={city} onChange={event => setValue('city', event.target.value, { shouldValidate: true, shouldTouch: true })} placeholder="Type the city"/>}</Field>
-        <Field label="Pincode" required error={err('pincode')} htmlFor="pincode"><input id="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} aria-invalid={invalid('pincode')} {...register('pincode')}/></Field>
+        <Field label="Pincode" required error={err('pincode')} htmlFor="pincode"><input id="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={6} placeholder="6 digits, fills the rest" aria-invalid={invalid('pincode')} {...register('pincode', { onChange: event => changePincode(event.target.value) })}/>
+          {pincodeNote && <small aria-live="polite">{pincodeNote}</small>}
+          {localities.length > 1 && <div className="mt-1 flex flex-wrap gap-1.5" aria-label="Localities with this pincode">{localities.map(place => {
+            const name = placeName(place.name)
+            return <button type="button" key={`${place.name}-${place.pincode}`} aria-pressed={location === name} onClick={() => { filledLocation.current = name; setValue('location', name, filled) }} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold ${location === name ? 'border-teal-500 bg-teal-50 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{name}</button>
+          })}</div>}
+        </Field>
       </div>
     </fieldset>
 
